@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>VisionClaude PWA</title>
+<title>VisionClaude PWA · CHICA Única</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -17,15 +17,17 @@
   section { padding: 12px 16px; border-bottom: 1px solid #1f2a36; }
   .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #8b949e; flex: 1 1 120px; }
+  label.label-wide { flex: 2 1 200px; }
   input { background: #161b22; border: 1px solid #30363d; color: #e6edf3; border-radius: 8px; padding: 10px; font-size: 15px; width: 100%; }
   button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 10px; padding: 12px 14px; font-size: 15px; min-height: 48px; cursor: pointer; }
   button:active { transform: scale(.98); }
   button.primary { background: #1f6feb; border-color: #1f6feb; font-weight: 700; }
   button.live { background: #da3633; border-color: #da3633; font-weight: 700; }
+  button.btn-hear-tts { margin-top: 6px; font-size: 12px; min-height: 36px; padding: 6px 10px; display: block; }
   video { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; background: #000; display: none; }
   video.on { display: block; }
   #replies { display: flex; flex-direction: column; gap: 8px; }
-  .msg { border-radius: 10px; padding: 10px 12px; max-width: 92%; white-space: pre-wrap; }
+  .msg { border-radius: 10px; padding: 10px 12px; max-width: 92%; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { align-self: flex-end; background: #1f6feb33; border: 1px solid #1f6feb66; }
   .msg.claude { align-self: flex-start; background: #161b22; border: 1px solid #30363d; }
   .msg.sys { align-self: center; color: #8b949e; font-size: 12px; background: none; }
@@ -33,19 +35,19 @@
 </style>
 </head>
 <body>
-<header><span id="dot"></span><span id="status">desconectado</span></header>
+<header><span id="dot"></span><span id="status" data-chica-test="vc-status-text">desconectado</span></header>
 
 <section>
   <div class="row">
-    <label>Host<input id="host" inputmode="url" placeholder="auto (LAN)"></label>
-    <label>Porta<input id="port" inputmode="numeric" value="18790"></label>
+    <label for="host">Host<input id="host" data-chica-test="vc-input-host" title="Host do canal VisionClaude" inputmode="url" placeholder="auto (LAN)"></label>
+    <label for="port">Porta<input id="port" data-chica-test="vc-input-port" title="Porta do canal VisionClaude" inputmode="numeric" value="18790"></label>
   </div>
   <div class="row">
-    <label style="flex:2 1 200px">Token<input id="token" type="password" placeholder="cole do dashboard"></label>
+    <label for="token" class="label-wide">Token<input id="token" data-chica-test="vc-input-token" title="Token de autenticação do canal" type="password" placeholder="cole do dashboard"></label>
   </div>
   <div class="row">
-    <button id="btn-auto">Auto-detectar</button>
-    <button id="btn-connect" class="primary">Conectar</button>
+    <button type="button" id="btn-auto" data-chica-test="vc-btn-auto" title="Auto-detectar IP local e token">Auto-detectar</button>
+    <button type="button" id="btn-connect" class="primary" data-chica-test="vc-btn-connect" title="Conectar ao WebSocket autenticado">Conectar</button>
   </div>
   <div class="hint">Auto-detectar usa /local-ip e /token do servidor; no celular, abra http://&lt;ip-do-servidor&gt;:18790/phone</div>
 </section>
@@ -53,23 +55,25 @@
 <section>
   <video id="video" playsinline muted></video>
   <div class="row">
-    <button id="btn-cam">📷 Câmera</button>
-    <button id="btn-shot" class="primary">👁 O que estou vendo?</button>
-    <button id="btn-mic">🎤 Falar</button>
+    <button type="button" id="btn-cam" data-chica-test="vc-btn-cam" title="Ligar ou desligar câmera">📷 Câmera</button>
+    <button type="button" id="btn-shot" class="primary" data-chica-test="vc-btn-shot" title="Capturar quadro e perguntar à CHICA">👁 O que estou vendo?</button>
+    <button type="button" id="btn-mic" data-chica-test="vc-btn-mic" title="Falar em português">🎤 Falar</button>
   </div>
   <div class="row">
-    <input id="text" placeholder="…ou digite (ex.: explique esta tela)">
-    <button id="btn-send">Enviar</button>
+    <input id="text" aria-label="Mensagem para a CHICA" data-chica-test="vc-input-text" title="Digite sua solicitação para a CHICA" placeholder="…ou digite (ex.: explique esta tela)">
+    <button type="button" id="btn-send" data-chica-test="vc-btn-send" title="Enviar mensagem">Enviar</button>
   </div>
   <div class="hint" id="stt-hint"></div>
 </section>
 
-<section id="replies"></section>
+<section id="replies" data-chica-test="vc-replies-container"></section>
 
 <script>
 const $ = (id) => document.getElementById(id)
 const dot = $('dot'), statusEl = $('status'), video = $('video'), logBox = $('replies')
 let ws = null, camStream = null, recog = null, listening = false
+const sentRequestIds = new Set()
+window.__vcDiscardedAlienReplies = 0
 
 function setDot(cls, txt) { dot.className = cls; statusEl.textContent = txt }
 function addMsg(cls, text) {
@@ -95,7 +99,12 @@ function speak(text) {
 async function hearTTS(text) {
   try {
     const r = await fetch('/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
-    if (!r.ok) { addMsg('sys', 'tts: ' + r.status); return }
+    if (!r.ok) {
+      let notice = 'tts indisponível (' + r.status + ')'
+      try { const j = await r.json(); if (j && j.fallback_notice_ptbr) notice = j.fallback_notice_ptbr } catch {}
+      addMsg('sys', notice)
+      return
+    }
     const a = new Audio(URL.createObjectURL(await r.blob()))
     a.play().catch(() => {})
   } catch (e) { addMsg('sys', 'tts: ' + e.message) }
@@ -131,14 +140,26 @@ function connect() {
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.type === 'status') { addMsg('sys', 'status: ' + m.status); return }
     if (m.type === 'reply') {
+      if (m.reply_to && !sentRequestIds.has(m.reply_to)) {
+        window.__vcDiscardedAlienReplies = (window.__vcDiscardedAlienReplies || 0) + 1
+        return
+      }
       const el = addMsg('claude', m.text || '(vazio)')
+      el.setAttribute('data-reply-to', m.reply_to || '')
       el.onclick = () => { try { speechSynthesis.cancel() } catch {} }
       const audioSrc = m.audio_url || m.audio
-      if (audioSrc) { const a = new Audio(audioSrc.startsWith('http') ? audioSrc : location.origin + audioSrc); a.play().catch(() => {}) }
-      else speak(m.text || '')
+      if (audioSrc) {
+        const a = new Audio(audioSrc.startsWith('http') ? audioSrc : location.origin + audioSrc)
+        a.play().catch(() => {})
+      } else {
+        if (m.tts_notice) addMsg('sys', m.tts_notice)
+        speak(m.text || '')
+      }
       const hb = document.createElement('button')
+      hb.type = 'button'
+      hb.className = 'btn-hear-tts'
+      hb.setAttribute('data-chica-test', 'vc-btn-ouvir-tts')
       hb.textContent = '🔊 ouvir (ElevenLabs)'
-      hb.style.cssText = 'margin-top:6px;font-size:12px'
       hb.onclick = () => hearTTS(m.text || '')
       el.appendChild(hb)
     }
@@ -167,10 +188,12 @@ function captureFrame() {
 
 function send(text, withFrame) {
   if (!ws || ws.readyState !== 1) { addMsg('sys', 'não conectado'); return }
-  const msg = { id: 'pwa-' + Date.now(), text: text || '', source: 'web' }
+  const reqId = 'pwa-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
+  const msg = { id: reqId, text: text || '', source: 'web' }
   const img = withFrame ? captureFrame() : null
   if (img) msg.image = img
   if (!msg.text && !msg.image) return
+  sentRequestIds.add(reqId)
   ws.send(JSON.stringify(msg))
   addMsg('user', (msg.text ? msg.text + ' ' : '') + (msg.image ? '📷 [frame]' : ''))
   $('text').value = ''
@@ -205,7 +228,7 @@ $('btn-cam').onclick = toggleCam
 $('btn-shot').onclick = () => send($('text').value.trim(), true)
 $('btn-mic').onclick = toggleMic
 $('btn-send').onclick = () => send($('text').value.trim(), !!camStream)
-$('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(e.target.value.trim(), !!camStream) })
+$('text').addEventListener('keydown', (e) => { if (e.key === 'Enter') send($('text').value.trim(), !!camStream) })
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
 autoDetect()
